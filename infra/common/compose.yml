@@ -1,0 +1,13 @@
+services:
+  scribe-django-dev:
+    build:
+      context: ../../
+      dockerfile: Dockerfile
+      target: dev
+    image: gitlab.com/boundcorp/scribe/dev:latest
+  scribe-django:
+    build:
+      context: ../../
+      dockerfile: Dockerfile
+      target: release-backend
+    image: gitlab.com/boundcorp/scribe/release-backend:latest

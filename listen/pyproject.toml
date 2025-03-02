@@ -1,0 +1,20 @@
+[tool.poetry]
+name = "scribe-listen"
+version = "0.1.0"
+description = ""
+packages = [
+    { include = "listener" },
+]
+authors = ["Leeward Bound <leeward@boundcorp.net>"]
+readme = "README.md"
+
+
+[tool.poetry.dependencies]
+sounddevice = "*"
+scipy = "*"
+whisperx = "*"
+webrtcvad = "*"
+numpy = "*"
+torch = "*"
+torchaudio = "*"
+pyannote.audio = "*"
