@@ -12,6 +12,7 @@ import warnings
 import torchaudio
 import torch.nn.functional as F
 from pyannote.audio import Inference
+import requests
 
 # Filter out unwanted warnings.
 warnings.filterwarnings("ignore", message=r".*degrees of freedom is <= 0.*")
@@ -55,11 +56,12 @@ print("WhisperX model loaded. Listening for speech...\n")
 
 # Load pyannote embedding model for speaker identification.
 embedding_model = Inference("pyannote/embedding", device=torch.device("cuda"))
-speaker_profiles = {}       # Maps speaker label to embedding tensor.
-speaker_count = 0
 
 # Create a queue to hold audio frames from the callback.
 q = queue.Queue()
+
+# Add configuration
+API_URL = "http://localhost:6644/api/ingest"
 
 def audio_callback(indata, frames, time_info, status):
     """Callback function for the audio stream."""
@@ -68,25 +70,19 @@ def audio_callback(indata, frames, time_info, status):
     q.put(indata.copy())
 
 def process_utterance(frames):
-    """
-    Combine frames, save as a temporary WAV file, transcribe and align using WhisperX,
-    then extract a speaker embedding via pyannote and assign a consistent speaker label.
-    """
-    global speaker_count
+    """Process utterance and send to API if confidence is sufficient"""
     audio_segment = np.concatenate(frames, axis=0)
     temp_wav = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
     wav.write(temp_wav.name, sample_rate, audio_segment)
     
-    print(f"\nProcessing utterance from {temp_wav.name}...")
-    
-    # 1. Transcribe with WhisperX.
+    # Transcribe with WhisperX
     result = model.transcribe(temp_wav.name)
     
-    # 2. Align the transcription with the audio.
+    # Align the transcription
     model_a, metadata = whisperx.load_align_model(language_code="en", device="cuda")
     result = whisperx.align(result["segments"], model_a, metadata, temp_wav.name, device="cuda")
     
-    # Calculate average score to determine if we should do speaker identification
+    # Calculate confidence scores
     avg_scores = []
     for seg in result["segments"]:
         if seg['words']:
@@ -95,44 +91,46 @@ def process_utterance(frames):
     
     overall_avg_score = sum(avg_scores) / len(avg_scores) if avg_scores else 0
     
-    # Only do speaker identification if the overall average score is above threshold
-    assigned_speaker = "Unknown"
+    # Only process if confidence is sufficient
     if overall_avg_score > 0.3:
-        # 3. Load the audio with torchaudio and compute a speaker embedding.
-        waveform, sr = torchaudio.load(temp_wav.name)  # waveform shape: [channels, samples]
+        # Compute speaker embedding
+        waveform, sr = torchaudio.load(temp_wav.name)
         embedding_output = embedding_model({
             "waveform": waveform,
             "sample_rate": sr
         })
-        # Extract embedding tensor from SlidingWindowFeature
-        embedding_data = embedding_output.data  # This is a numpy array
-        embedding = torch.tensor(np.mean(embedding_data, axis=0), device="cuda")  # Convert to tensor after using numpy mean
+        embedding_data = embedding_output.data
+        embedding = np.mean(embedding_data, axis=0)
         
-        # 4. Compare embedding to existing speaker profiles.
-        if speaker_profiles:
-            sims = []
-            for speaker, profile in speaker_profiles.items():
-                sim = F.cosine_similarity(embedding.unsqueeze(0), profile.unsqueeze(0), dim=1)
-                sims.append((speaker, sim.item()))
-            best_speaker, best_sim = max(sims, key=lambda x: x[1])
-            if best_sim > 0.5:  # Lowered threshold from 0.8 to 0.65
-                assigned_speaker = best_speaker
-                # Update the speaker profile with a weighted average
-                speaker_profiles[assigned_speaker] = 0.7 * speaker_profiles[assigned_speaker] + 0.3 * embedding
-            else:
-                assigned_speaker = f"Speaker {speaker_count}"
-                speaker_profiles[assigned_speaker] = embedding
-                speaker_count += 1
-        else:
-            assigned_speaker = f"Speaker {speaker_count}"
-            speaker_profiles[assigned_speaker] = embedding
-            speaker_count += 1
+        # Send to API
+        for seg in result["segments"]:
+            if seg['words']:
+                response = requests.post(
+                    f"{API_URL}/speech-segment",
+                    json={
+                        "collector_name": "default",  # Could be made configurable
+                        "speaker_name": "Unknown",  # API will handle speaker matching
+                        "speech_fingerprint": embedding.tolist(),
+                        "transcript": {
+                            "text": " ".join(word['word'] for word in seg['words']),
+                            "words": seg['words']
+                        },
+                        "transcription_confidence": overall_avg_score,
+                        "start_time": seg.get('start', 0),
+                        "end_time": seg.get('end', 0)
+                    }
+                )
+                
+                if response.status_code == 200:
+                    print(f"\nSegment processed: {response.json()}")
+                else:
+                    print(f"\nError processing segment: {response.text}")
     
-    # 5. Print the transcription with the assigned speaker label.
+    # Print transcription for monitoring
     for seg in result["segments"]:
         print()
         avg = seg['words'] and sum(word.get('score', 0) for word in seg['words']) / len(seg['words']) or 0
-        print(color(f"{assigned_speaker} {int(avg * 100)}%", avg), end=" ")
+        print(color(f"Confidence {int(avg * 100)}%", avg), end=" ")
         for word in seg['words']:
             print(color(word['word'], word.get('score', 0)), end=" ")
         print()

@@ -1,5 +1,5 @@
 [tool.poetry]
-name = "scribe-listen"
+name = "listener"
 version = "0.1.0"
 description = ""
 packages = [

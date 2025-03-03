@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional, List, Dict
 from datetime import datetime, timedelta
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -9,7 +9,7 @@ import numpy as np
 from .models import Speaker, Collector, ConversationSegment
 from django.db.models import Q
 
-api = NinjaAPI(auth=django_auth)
+api = NinjaAPI(csrf=False)
 
 class SpeechSegmentIn(Schema):
     collector_name: str
@@ -19,6 +19,23 @@ class SpeechSegmentIn(Schema):
     transcription_confidence: float
     start_time: float
     end_time: float
+
+class SpeakerIn(Schema):
+    name: str
+    speech_fingerprint: List[float]
+    confidence: float
+
+@api.post("/save-speaker")
+def save_speaker(request, data: SpeakerIn):
+    """Save a new speaker profile with a high-quality fingerprint"""
+    if data.confidence < 0.7:
+        return {"error": "Speaker confidence too low", "status": 400}
+        
+    speaker = Speaker.objects.create(
+        name=data.name,
+        speech_fingerprint_vector=data.speech_fingerprint
+    )
+    return {"speaker_id": speaker.id}
 
 @api.post("/speech-segment")
 def create_speech_segment(request, data: SpeechSegmentIn):
@@ -47,12 +64,17 @@ def create_speech_segment(request, data: SpeechSegmentIn):
             break
 
     with transaction.atomic():
-        # Create new speaker if no match found
-        if not matching_speaker:
-            matching_speaker = Speaker.objects.create(
-                name=data.speaker_name,
-                speech_fingerprint_vector=data.speech_fingerprint
-            )
+        if matching_speaker:
+            # Update speaker fingerprint if segment is high quality
+            segment_duration = data.end_time - data.start_time
+            if segment_duration > 15 and data.transcription_confidence > 0.7:
+                # Weighted average: 90% existing, 10% new fingerprint
+                updated_fingerprint = 0.9 * np.array(matching_speaker.speech_fingerprint_vector) + \
+                                   0.1 * np.array(data.speech_fingerprint)
+                # Normalize the vector
+                updated_fingerprint = updated_fingerprint / np.linalg.norm(updated_fingerprint)
+                matching_speaker.speech_fingerprint_vector = updated_fingerprint.tolist()
+                matching_speaker.save()
 
         # Look for recent segment from same speaker/collector to potentially append to
         five_seconds_ago = datetime.now() - timedelta(seconds=5)
@@ -65,8 +87,10 @@ def create_speech_segment(request, data: SpeechSegmentIn):
         if recent_segment and (data.start_time - recent_segment.end_time) < 5.0:
             # Append to existing segment
             combined_transcript = recent_segment.transcript.copy()
-            combined_transcript.update(data.transcript)
-            
+            combined_transcript.append(data.transcript['text'])
+            combined_word_confidence = recent_segment.word_confidence.copy()
+            combined_word_confidence.append(data.transcript['words'])
+
             # Update the segment
             recent_segment.transcript = combined_transcript
             recent_segment.end_time = data.end_time
@@ -79,16 +103,18 @@ def create_speech_segment(request, data: SpeechSegmentIn):
                  data.transcription_confidence * new_duration) / total_duration
             )
             recent_segment.save()
-            return {"segment_id": recent_segment.id, "appended": True}
+            segment = recent_segment
         else:
             # Create new segment
-            new_segment = ConversationSegment.objects.create(
+            segment = ConversationSegment.objects.create(
                 speaker=matching_speaker,
                 collected_by=collector,
-                transcript=data.transcript,
+                transcript=[data.transcript['text']],
+                word_confidence=[data.transcript['words']],
                 transcription_confidence=data.transcription_confidence,
                 start_time=data.start_time,
                 end_time=data.end_time,
+                speech_fingerprint=data.speech_fingerprint,
                 # conversation field will be set later when we assemble conversations
             )
-            return {"segment_id": new_segment.id, "appended": False} 
+        return {"segment_id": segment.id, "appended": False, "speaker_id": matching_speaker and matching_speaker.id or None, "transcript": segment.transcript} 

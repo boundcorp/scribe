@@ -5,6 +5,12 @@ dev:
 	make deps
 	bin/dc up -d
 
+start_listening:
+	cd listen && python3 listener/listen.py
+
+save_speaker:
+	cd listen && python3 listener/save_speaker.py
+
 deps:
 	make venv
 	make docker_build

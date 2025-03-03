@@ -1,10 +1,10 @@
-
-from scribe.utils import models
+from django.db import models
 from scribe.utils.models import TimestampMixin
+from pgvector.django import VectorField
 
 class Speaker(TimestampMixin):
     name = models.CharField(max_length=255)
-    speech_fingerprint_vector = models.VectorField(dimensions=1536)
+    speech_fingerprint_vector = VectorField(dimensions=512)
 
 
 class Collector(TimestampMixin):
@@ -22,10 +22,12 @@ class Conversation(TimestampMixin):
     updated_at = models.DateTimeField(auto_now=True)
 
 class ConversationSegment(TimestampMixin):
-    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="segments")
     collected_by = models.ForeignKey(Collector, on_delete=models.CASCADE, related_name="segments")
-    speaker = models.ForeignKey(Speaker, on_delete=models.CASCADE, related_name="segments")
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="segments", null=True, blank=True)
+    speaker = models.ForeignKey(Speaker, on_delete=models.CASCADE, related_name="segments", null=True, blank=True)
+    speech_fingerprint = VectorField(dimensions=512, null=True, blank=True)
     transcription_confidence = models.FloatField()
+    word_confidence = models.JSONField(default=list)
     start_time = models.FloatField()
     end_time = models.FloatField()
     transcript = models.JSONField()

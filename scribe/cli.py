@@ -14,12 +14,14 @@ def cli():
 
 @cli.command()
 @option("--port", default=5006, help="Port to run the server on")
-def runserver(port: int):
+@option("--host", default="0.0.0.0", help="Host to run the server on")
+def runserver(port: int, host: str):
     handle_runserver(
         package="scribe",
         webservice="scribe.app:app_controller.app",
         webcontroller="scribe.app:app_controller",
         port=port,
+        host=host,
     )
 
 

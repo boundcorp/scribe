@@ -33,6 +33,7 @@ ruff = "*"
 pytest = "*"
 pytest-django = "*"  # Added pytest-django dependency
 django-ninja = "*"
+pgvector = "*"
 
 [build-system]
 requires = ["poetry-core"]

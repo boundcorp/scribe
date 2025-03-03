@@ -34,13 +34,13 @@ services:
   # 3rd Party Services
   ############################################################
   psql:
-    image: sameersbn/postgresql:14
+    image: ankane/pgvector:latest
     #ports: ['5432:5432'] # uncomment this to connect from a local desktop sql client
     expose: ["5432"] 
 
     environment:
-      DB_NAME: scribe
-      DB_PASS: scribe
-      DB_USER: scribe
+      POSTGRES_USER: scribe
+      POSTGRES_PASSWORD: scribe
+      POSTGRES_DB: scribe
     volumes:
       - /data/scribe/postgresql:/var/lib/postgresql

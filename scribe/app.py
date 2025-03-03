@@ -1,7 +1,7 @@
 from fastapi.staticfiles import StaticFiles
 from mountaineer import ConfigBase
 from mountaineer.app import AppController
-from mountaineer.js_compiler.postcss import PostCSSBundler
+from mountaineer.client_compiler.postcss import PostCSSBundler
 from mountaineer.render import LinkAttribute, Metadata
 from django.core.asgi import get_asgi_application
 import django

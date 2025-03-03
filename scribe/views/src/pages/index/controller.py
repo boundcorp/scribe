@@ -10,7 +10,7 @@ class HomeRender(RenderBase):
     user: UserProfileOutput
 
 # Need to wrap render in sync_to_async
-class HomeController(PageController()):
+class HomeController(PageController):
     def render( self, user: UserProfileOutput = Depends(AuthDependencies.get_user) ) -> HomeRender:
         return HomeRender(
             user=user

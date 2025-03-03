@@ -2,4 +2,4 @@
 
 make frontend_deps
 make generate
-python3 -m scribe.cli runserver --port 8000 --host 0.0.0.0
+python3 manage.py runserver 0.0.0.0:8000
