@@ -34,6 +34,8 @@ pytest = "*"
 pytest-django = "*"  # Added pytest-django dependency
 django-ninja = "*"
 pgvector = "*"
+openai = "*"
+click = "*"
 
 [build-system]
 requires = ["poetry-core"]

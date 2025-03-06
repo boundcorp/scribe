@@ -8,6 +8,10 @@ dev:
 start_listening:
 	cd listen && python3 listener/listen.py
 
+start:
+	bin/dc up -d
+	make start_listening
+
 save_speaker:
 	cd listen && python3 listener/save_speaker.py
 

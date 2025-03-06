@@ -30,11 +30,37 @@ services:
     environment:
       - SERVICE=backend
 
+  ai:
+    image: quay.io/go-skynet/local-ai:latest-aio-gpu-nvidia-cuda-12
+    ports:
+      - "8080:8080"
+    volumes:
+      - /data/scribe/local-ai:/models
+    environment:
+      - MODELS_PATH=/models
+      - THREADS=8
+      - 'PRELOAD_MODELS=[{"url": "github:go-skynet/model-gallery/gpt4all-j.yaml", "name": "gpt-3.5-turbo"}, {"name": "microsoft_phi-4-mini-instruct", "url": "github:go-skynet/model-gallery/microsoft_phi-4-mini-instruct.yaml"}]'
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+  chatgpt:
+    image: ghcr.io/mckaywrigley/chatbot-ui:main
+    ports:
+      - 3000:3000
+    environment:
+      - 'OPENAI_API_KEY=sk-XXXXXXXXXXXXXXXXXXXX'
+      - 'OPENAI_API_HOST=http://ai:8080'
+
+
   ############################################################
   # 3rd Party Services
   ############################################################
   psql:
-    image: ankane/pgvector:latest
+    image: pgvector/pgvector:pg17
     #ports: ['5432:5432'] # uncomment this to connect from a local desktop sql client
     expose: ["5432"] 
 
@@ -43,4 +69,8 @@ services:
       POSTGRES_PASSWORD: scribe
       POSTGRES_DB: scribe
     volumes:
-      - /data/scribe/postgresql:/var/lib/postgresql
+      - /data/scribe/postgresql:/var/lib/postgresql/data
+  
+
+volumes:
+  open-webui-data:

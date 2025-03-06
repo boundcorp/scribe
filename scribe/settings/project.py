@@ -107,7 +107,7 @@ ADMIN_MEDIA_PREFIX = "/dj-static/assets/admin/"
 # files are defined in assets.py
 GLOBAL_MEDIA_DIRS: List[str] = []
 
-TIME_ZONE = "UTC"
+TIME_ZONE = "America/Los_Angeles"
 LANGUAGE_CODE = "en-us"
 
 INTERNAL_IPS = ["127.0.0.1", "10.0.2.2"]
